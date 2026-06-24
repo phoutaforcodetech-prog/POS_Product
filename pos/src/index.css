@@ -1,0 +1,215 @@
+@import url('https://fonts.googleapis.com/css2?family=Phetsarath:wght@400;700&display=swap');
+
+:root {
+  /* ========================================================
+     THEME: LIGHT MODE (โทนสีครีมไข่ไก่/วานิลลา นุ่มละมุน)
+     ======================================================== */
+  --bg: #fffdf6;              /* สีพื้นหลังหลัก: สีครีมไข่อ่อนนุ่มๆ */
+  --code-bg: #f7f3e3;         /* สีพื้นหลังโค้ด: สีไข่เข้มขึ้นเล็กน้อยเพื่อให้ตัดกัน */
+  --border: #ebdcb9;          /* สีเส้นขอบ: สีโทนเบจ/เปลือกไข่ */
+  --text: #5c5549;            /* สีตัวหนังสือทั่วไป: สีน้ำตาลอมเทา */
+  --text-h: #29241b;          /* สีหัวข้อ (h1, h2): สีน้ำตาลเข้ม */
+  
+  --accent: #d97706;          /* สีเน้น (Button/Link): สีส้มอิฐ/สีชาไทย */
+  --accent-bg: rgba(217, 119, 6, 0.08);
+  --accent-border: rgba(217, 119, 6, 0.3);
+  --social-bg: rgba(247, 243, 227, 0.6);
+  --shadow:
+    rgba(41, 36, 27, 0.05) 0 10px 15px -3px, rgba(41, 36, 27, 0.03) 0 4px 6px -2px;
+
+  /* ชุดฟอนต์ภาษาลาวและอังกฤษแบบโมเดิร์น */
+  --sans: 'Phetsarath', 'Noto Sans Laos', system-ui, -apple-system, sans-serif;
+  --heading: 'Phetsarath', 'Noto Sans Laos', system-ui, -apple-system, sans-serif;
+  --mono: ui-monospace, Consolas, monospace;
+
+  /* ตั้งค่าการแสดงผลตัวหนังสือเริ่มต้น */
+  font: 16px/150% var(--sans);
+  letter-spacing: 0.2px;
+  color-scheme: light dark;
+  color: var(--text);
+  background: var(--bg);
+  
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  @media (max-width: 1024px) {
+    font-size: 15px;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* ========================================================
+       THEME: DARK MODE (โทนสีน้ำตาลช็อกโกแลต/เอสเพรสโซ่เข้ม อบอุ่น)
+       ======================================================== */
+    --bg: #1e1b15;            /* สีพื้นหลังมืด: สีน้ำตาลเข้มเกือบดำ */
+    --code-bg: #29241c;       /* สีพื้นหลังโค้ดมืด: สีน้ำตาลไหม้ */
+    --border: #3d3526;        /* สีเส้นขอบมืด: สีเนื้อไม้เข้ม */
+    --text: #c2b6a3;          /* สีตัวหนังสือทั่วไปมืด: สีครีมเบจสว่าง */
+    --text-h: #f5ede0;        /* สีหัวข้อมืด: สีขาวนวลไข่ไก่ */
+    
+    --accent: #fbbf24;        /* สีเน้นมืด: สีเหลืองไข่ทอง/สีน้ำผึ้ง */
+    --accent-bg: rgba(251, 191, 36, 0.12);
+    --accent-border: rgba(251, 191, 36, 0.4);
+    --social-bg: rgba(41, 36, 28, 0.6);
+    --shadow:
+      rgba(0, 0, 0, 0.5) 0 10px 15px -3px, rgba(0, 0, 0, 0.3) 0 4px 6px -2px;
+  }
+
+  #social .button-icon {
+    filter: invert(0.9) sepia(0.2) brightness(1.2);
+  }
+}
+
+/* 🎯 จุดที่ 1: บังคับใช้ฟอนต์ Phetsarath กับทุกๆ แท็กในหน้าเว็บ */
+* {
+  font-family: var(--sans) !important;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg);
+}
+
+/* 🎯 จุดที่ 2: ปรับความกว้างให้ยืดหยุ่นเต็มหน้าจอสำหรับระบบ POS */
+#root {
+  width: 100%;
+  max-width: 100%;
+  margin: 0 auto;
+  border-inline: 1px solid var(--border);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--heading) !important;
+  font-weight: 600 !important;
+  color: var(--text-h);
+}
+
+h1 {
+  font-size: 56px;
+  letter-spacing: -1.68px;
+  margin: 32px 0;
+  @media (max-width: 1024px) {
+    font-size: 36px;
+    margin: 20px 0;
+  }
+}
+
+h2 {
+  font-size: 24px;
+  line-height: 118%;
+  letter-spacing: -0.24px;
+  margin: 0 0 8px;
+  @media (max-width: 1024px) {
+    font-size: 20px;
+  }
+}
+
+p {
+  margin: 0;
+}
+
+code,
+.counter {
+  font-family: var(--mono) !important; /* เว้นฟอนต์ monospace ไว้สำหรับโค้ดและตัวเลข */
+  display: inline-flex;
+  border-radius: 4px;
+  color: var(--text-h);
+}
+
+code {
+  font-size: 15px;
+  line-height: 135%;
+  padding: 4px 8px;
+  background: var(--code-bg);
+}
+
+/* ========================================================
+   ANIMATIONS — feedback ทันทีให้รู้สึกเหมือนเครื่องคิดเงินจริง
+   ======================================================== */
+
+@media (prefers-reduced-motion: no-preference) {
+
+  /* หน้า login และ dashboard เลื่อนเข้าเบาๆ ตอนเปลี่ยนหน้า */
+  @keyframes fadeSlideUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .login-enter,
+  .dashboard-enter {
+    animation: fadeSlideUp 0.4s ease-out both;
+  }
+
+  /* แถวสินค้าใหม่ในตะกร้า เลื่อนเข้าจากซ้าย + fade */
+  @keyframes cartRowIn {
+    from { opacity: 0; transform: translateX(-14px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+  .cart-row {
+    animation: cartRowIn 0.28s ease-out both;
+  }
+
+  /* ช่องสแกนบาร์โค้ด เรืองแสงเบาๆ ตอนสแกนสำเร็จ */
+  @keyframes scanPulse {
+    0%   { box-shadow: 0 0 0 0 var(--accent-border); }
+    50%  { box-shadow: 0 0 0 10px var(--accent-border); }
+    100% { box-shadow: 0 0 0 0 rgba(0, 0, 0, 0); }
+  }
+  .scan-flash {
+    animation: scanPulse 0.5s ease-out;
+  }
+
+  /* ยอดรวมเงิน pop เบาๆ ตอนยอดเปลี่ยน */
+  @keyframes totalPulse {
+    0%   { transform: scale(1); }
+    35%  { transform: scale(1.08); }
+    100% { transform: scale(1); }
+  }
+  .total-pulse {
+    display: inline-block;
+    animation: totalPulse 0.32s ease-out;
+  }
+
+  /* พื้นหลังป๊อปอัพ fade เข้า */
+  @keyframes modalBackdropIn {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+  .modal-backdrop {
+    animation: modalBackdropIn 0.2s ease-out both;
+  }
+
+  /* กล่องป๊อปอัพ scale + fade เข้าแบบนุ่มนวล */
+  @keyframes modalPanelIn {
+    from { opacity: 0; transform: scale(0.94) translateY(8px); }
+    to   { opacity: 1; transform: scale(1) translateY(0); }
+  }
+  .modal-panel {
+    animation: modalPanelIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  /* บล็อกเงินทอน / คำเตือน เลื่อนเข้าตอนแสดงผล */
+  @keyframes changeRevealIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .change-reveal {
+    animation: changeRevealIn 0.22s ease-out both;
+  }
+
+  /* ปุ่มทุกปุ่ม กดแล้วยุบเบาๆ ให้ความรู้สึกตอบสนองทันที */
+  button {
+    transition: transform 0.12s ease, filter 0.12s ease, box-shadow 0.12s ease;
+  }
+  button:hover:not(:disabled) {
+    filter: brightness(1.06);
+  }
+  button:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+}
