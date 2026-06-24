@@ -34,7 +34,7 @@ function Login({ onLoginSuccess, globalStyle }) {
     }
   } catch (err) {
     console.error('Login Error:', err)
-    setError('ไม่สามารถเชื่อมต่อกับ Server หลังบ้านได้!')
+    setError('ບໍ່ສາມາດເຊື່ອມຕໍ່ກັບ Server ໄດ້!')
   }
 }
 
