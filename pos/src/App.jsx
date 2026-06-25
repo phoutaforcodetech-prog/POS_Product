@@ -41,12 +41,15 @@ function App() {
           if (!bcode) return // ถ้าไม่มีบาร์โค้ดให้ข้ามไปก่อน
           
           const normalizedItem = {
-            barcode: bcode,
-            name: item.Name !== undefined ? item.Name : (item.name || 'ไม่มีชื่อสินค้า'),
-            category: item.Category !== undefined ? item.Category : (item.category || 'ทั่วไป'),
-            cost: item.Cost !== undefined ? item.Cost : (item.cost || 0),
-            price: item.Price !== undefined ? item.Price : (item.price || 0),
-            qty: item.Qty !== undefined ? item.Qty : (item.qty || 0)
+            barcode:    bcode,
+            name:       item.Name       ?? item.name       ?? 'ບໍ່ມີຊື່ສິນຄ້າ',
+            // category ได้จาก JOIN (alias "category") ใน server.js แล้ว
+            category:   item.category   ?? item.Category   ?? 'ທົ່ວໄປ',
+            categoryID: item.CategoryID ?? item.categoryID ?? null,
+            cost:       item.Cost       ?? item.cost       ?? 0,
+            price:      item.Price      ?? item.price      ?? 0,
+            // ⚠️ ชื่อคอลัมน์จริงในฐานข้อมูลคือ StockQty ไม่ใช่ Qty
+            qty:        item.StockQty   ?? item.stockQty   ?? item.Qty ?? item.qty ?? 0
           }
           
           formattedProducts[bcode] = normalizedItem
@@ -203,7 +206,7 @@ function App() {
         {/* Navigation Bar */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--code-bg)', padding: '12px 24px', borderRadius: '12px', marginBottom: '20px', border: '1px solid var(--border)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '25px' }}>
-            <h2 style={{ fontSize: '20px', fontWeight: '700', margin: 0, color: 'var(--accent)' }}>🏪 Yai MakMak</h2>
+            <h2 style={{ fontSize: '20px', fontWeight: '700', margin: 0, color: 'var(--accent)' }}>🏪 ຮ້ານ ຂາຍເຄື່ອງຍ່ອຍ</h2>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
               <button onClick={() => setCurrentTab('pos')} style={{ padding: '10px 16px', borderRadius: '8px', border: 'none', cursor: 'pointer', fontWeight: '600', backgroundColor: currentTab === 'pos' ? 'var(--accent)' : 'var(--bg)', color: currentTab === 'pos' ? 'white' : 'var(--text-h)' }}>🛒 ໜ້າຂາຍ </button>
               

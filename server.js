@@ -9,307 +9,339 @@ app.use(express.json());
 
 // ⚙️ คอนฟิกเชื่อมต่อฐานข้อมูล SQL Server
 const dbConfig = {
-  user: 'sa',                          
+  user: 'sa',
   password: '12345',
-  server: 'localhost',               
-  database: 'POS_SHOP',            
+  server: 'localhost',
+  database: 'POS_SHOP',
   options: {
     encrypt: false,
     trustServerCertificate: true
   }
 };
 
-// ฟังก์ชันเชื่อมต่อฐานข้อมูล
 async function initDatabase() {
   try {
     await sql.connect(dbConfig);
-    console.log('✅ [MSSQL] successfully connected to the database!');
-    console.log('📦 [MSSQL] ระบบตรวจสอบตารางสินค้าเรียบร้อย!');
+    console.log('✅ [MSSQL] connected successfully!');
   } catch (error) {
-    console.error('❌ [MSSQL] การเชื่อมต่อมีปัญหา:', error.message);
+    console.error('❌ [MSSQL] connection error:', error.message);
   }
 }
 initDatabase();
 
-// 1. ✨ API สำหรับดึงข้อมูลสินค้าทั้งหมด
-app.get('/api/products', async (req, res) => {
+// ──────────────────────────────────────────────────────────────────
+// ✅ วาง /api/category ไว้ก่อน /api/products/:barcode เสมอ!
+// ──────────────────────────────────────────────────────────────────
+
+// GET /api/category  →  ดึงประเภทสินค้าทั้งหมดจากตาราง Category
+app.get('/api/category', async (req, res) => {
   try {
-    const pool = await sql.connect(dbConfig); 
-    const result = await pool.request().query('SELECT * FROM Products'); 
-    res.json(result.recordset); 
+    const pool = await sql.connect(dbConfig);
+    const result = await pool.request().query('SELECT catID, CatName FROM Category');
+    res.json(result.recordset);
   } catch (err) {
-    console.error("เกิดข้อผิดพลาดในการดึงข้อมูล:", err);
-    res.status(500).json({ error: "Server Error" });
+    console.error('Category Error:', err);
+    res.status(500).json({ error: err.message });
   }
 });
 
-// 2. 🔥 API สำหรับค้นหาสินค้าด้วย "บาร์โค้ด" (เพิ่มส่วนนี้เข้าไปให้แล้วครับ)
+// ──────────────────────────────────────────────────────────────────
+// GET /api/products  →  ดึงสินค้าทั้งหมด JOIN Category เพื่อเอาชื่อ
+// โครงสร้างจริง: Products(ProductID, Barcode, Name, Cost, Price, StockQty, CategoryID)
+//                Category(catID, CatName)
+// ──────────────────────────────────────────────────────────────────
+app.get('/api/products', async (req, res) => {
+  try {
+    const pool = await sql.connect(dbConfig);
+    const result = await pool.request().query(`
+      SELECT 
+        p.ProductID,
+        p.Barcode,
+        p.Name,
+        p.Cost,
+        p.Price,
+        p.StockQty,
+        p.CategoryID,
+        c.CatName AS category
+      FROM Products p
+      LEFT JOIN Category c ON p.CategoryID = c.catID
+    `);
+    res.json(result.recordset);
+  } catch (err) {
+    console.error('Products Error:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ──────────────────────────────────────────────────────────────────
+// GET /api/products/:barcode  →  ค้นหาสินค้าด้วยบาร์โค้ด
+// ──────────────────────────────────────────────────────────────────
 app.get('/api/products/:barcode', async (req, res) => {
   const { barcode } = req.params;
   try {
     const pool = await sql.connect(dbConfig);
     const result = await pool.request()
       .input('barcode', sql.NVarChar, barcode)
-      .query('SELECT * FROM Products WHERE barcode = @barcode'); // ⚠️ เช็คชื่อตาราง Products และคอลัมน์ barcode ให้ตรงกับในฐานข้อมูลของคุณด้วยนะครับ
-
+      .query(`
+        SELECT 
+          p.ProductID,
+          p.Barcode,
+          p.Name,
+          p.Cost,
+          p.Price,
+          p.StockQty,
+          p.CategoryID,
+          c.CatName AS category
+        FROM Products p
+        LEFT JOIN Category c ON p.CategoryID = c.catID
+        WHERE p.Barcode = @barcode
+      `);
     if (result.recordset.length > 0) {
-      res.json(result.recordset[0]); // ส่งข้อมูลสินค้าตัวที่เจอ กลับไปให้ฝั่ง React
+      res.json(result.recordset[0]);
     } else {
-      res.status(404).json({ message: "Product not found" }); // ถ้าไม่เจอส่ง 404 บอกหน้าบ้าน
+      res.status(404).json({ message: 'Product not found' });
     }
   } catch (err) {
-    console.error("เกิดข้อผิดพลาดในการดึงข้อมูลจากบาร์โค้ด:", err);
-    res.status(500).json({ error: "Server Error" });
-  }
-});
-
-// 3. ✨ API สำหรับระบบ Login 
-app.post('/api/login', async (req, res) => {
-  const { username, password } = req.body;
-
-  try {
-    const pool = await sql.connect(dbConfig);
-    const result = await pool.request()
-      .input('input_user', sql.NVarChar, username)
-      .input('input_pass', sql.NVarChar, password)
-      .query('SELECT * FROM Employees WHERE Username = @input_user AND Password = @input_pass');
-
-    if (result.recordset.length > 0) {
-      res.json({ 
-        success: true, 
-        message: 'เข้าสู่ระบบสำเร็จ',
-        user: result.recordset[0] 
-      });
-    } else {
-      res.status(401).json({ 
-        success: false, 
-        message: 'ຊື່ຜູ້ໃຊ້ ຫຼື ລະຫັດຜ່ານບໍ່ຖືກຕ້ອງ!' 
-      });
-    }
-  } catch (err) {
-    console.error("เกิดข้อผิดพลาดในระบบ Login:", err);
-    res.status(500).json({ success: false, error: "Server Error" });
-  }
-});
-// --- เพิ่ม API เหล่านี้ต่อจากของเดิมใน server.js ---
-
-// 1. 💾 API สำหรับ เพิ่มสินค้าใหม่ หรือ อัปเดตสินค้าเดิม + บันทึกประวัตินำเข้า
-app.post('/api/products/save', async (req, res) => {
-  const { barcode, name, category, cost, price, qtyToAdd } = req.body;
-  try {
-    const pool = await sql.connect(dbConfig);
-    
-    // ตรวจสอบก่อนว่ามีสินค้านี้อยู่แล้วหรือไม่
-    const checkProduct = await pool.request()
-      .input('barcode', sql.NVarChar, barcode)
-      .query('SELECT * FROM Products WHERE barcode = @barcode');
-
-    const dateString = new Date().toISOString().split('T')[0];
-
-    if (checkProduct.recordset.length > 0) {
-      // 🆙 ถ้ามีอยู่แล้ว -> ให้ อัปเดต ข้อมูลเดิม และบวกจำนวนสต็อกเพิ่มเข้าไป
-      await pool.request()
-        .input('barcode', sql.NVarChar, barcode)
-        .input('name', sql.NVarChar, name)
-        .input('category', sql.NVarChar, category)
-        .input('cost', sql.Decimal(18,2), cost)
-        .input('price', sql.Decimal(18,2), price)
-        .input('qty', sql.Int, qtyToAdd)
-        .input('lastUpdated', sql.NVarChar, dateString)
-        .query(`
-          UPDATE Products 
-          SET name = @name, category = @category, cost = @cost, price = @price, 
-              qty = qty + @qty, lastUpdated = @lastUpdated 
-          WHERE barcode = @barcode
-        `);
-    } else {
-      // 🆕 ถ้ายังไม่มี -> ให้ เพิ่มสินค้าใหม่ เข้าไปในตาราง
-      await pool.request()
-        .input('barcode', sql.NVarChar, barcode)
-        .input('name', sql.NVarChar, name)
-        .input('category', sql.NVarChar, category)
-        .input('cost', sql.Decimal(18,2), cost)
-        .input('price', sql.Decimal(18,2), price)
-        .input('qty', sql.Int, qtyToAdd)
-        .input('lastUpdated', sql.NVarChar, dateString)
-        .query(`
-          INSERT INTO Products (barcode, name, category, cost, price, qty, lastUpdated) 
-          VALUES (@barcode, @name, @category, @cost, @price, @qty, @lastUpdated)
-        `);
-    }
-
-    // 📦 บันทึกประวัติการนำเข้าสต็อก (StockInHistory) หากมีการกรอกจำนวนมากกว่า 0
-    if (qtyToAdd > 0) {
-      await pool.request()
-        .input('barcode', sql.NVarChar, barcode)
-        .input('qtyAdded', sql.Int, qtyToAdd)
-        .input('costAtTime', sql.Decimal(18,2), cost)
-        .query(`
-          INSERT INTO StockInHistory (barcode, qtyAdded, costAtTime, date) 
-          VALUES (@barcode, @qtyAdded, @costAtTime, GETDATE())
-        `);
-    }
-
-    res.json({ success: true, message: 'บันทึกข้อมูลเรียบร้อยแล้ว!' });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ success: false, error: err.message });
-  }
-});
-app.get('/api/category', async (req, res) => {
-  try {
-    const pool = await sql.connect(dbConfig);
-    
-    // เลือกดึงข้อมูลจากตาราง Categories ที่เราสร้างไว้
-    const result = await pool.request().query('SELECT CatName FROM Category');
-    
-    res.json(result.recordset); 
-  } catch (err) {
-    console.error("เกิดข้อผิดพลาดในการดึงประเภทสินค้า:", err);
+    console.error('Product by barcode Error:', err);
     res.status(500).json({ error: err.message });
   }
 });
 
-// 2. 🗑️ API สำหรับ ลบสินค้า ออกจากระบบ
+// ──────────────────────────────────────────────────────────────────
+// POST /api/login
+// ──────────────────────────────────────────────────────────────────
+app.post('/api/login', async (req, res) => {
+  const { username, password } = req.body;
+  try {
+    const pool = await sql.connect(dbConfig);
+    const result = await pool.request()
+      .input('u', sql.NVarChar, username)
+      .input('p', sql.NVarChar, password)
+      .query('SELECT * FROM Employees WHERE Username = @u AND Password = @p');
+    if (result.recordset.length > 0) {
+      res.json({ success: true, message: 'ເຂົ້າສູ່ລະບົບສຳເລັດ', user: result.recordset[0] });
+    } else {
+      res.status(401).json({ success: false, message: 'ຊື່ຜູ້ໃຊ້ ຫຼື ລະຫັດຜ່ານບໍ່ຖືກຕ້ອງ!' });
+    }
+  } catch (err) {
+    console.error('Login Error:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ──────────────────────────────────────────────────────────────────
+// POST /api/products/save  →  เพิ่ม/แก้ไขสินค้า
+// วาง route นี้ไว้ก่อน /api/products/:barcode (delete) เสมอ
+// ──────────────────────────────────────────────────────────────────
+app.post('/api/products/save', async (req, res) => {
+  const { barcode, name, categoryID, cost, price, qtyToAdd } = req.body;
+  try {
+    const pool = await sql.connect(dbConfig);
+
+    // ค้นหาว่ามีสินค้านี้อยู่แล้วไหม
+    const check = await pool.request()
+      .input('barcode', sql.NVarChar, barcode)
+      .query('SELECT ProductID, StockQty FROM Products WHERE Barcode = @barcode');
+
+    if (check.recordset.length > 0) {
+      // อัปเดตสินค้าเดิม
+      await pool.request()
+        .input('barcode', sql.NVarChar, barcode)
+        .input('name',   sql.NVarChar, name)
+        .input('catID',  sql.Int, categoryID)
+        .input('cost',   sql.Decimal(18,2), cost)
+        .input('price',  sql.Decimal(18,2), price)
+        .input('qty',    sql.Int, Number(qtyToAdd) || 0)
+        .query(`
+          UPDATE Products
+          SET Name = @name, CategoryID = @catID, Cost = @cost, Price = @price,
+              StockQty = StockQty + @qty
+          WHERE Barcode = @barcode
+        `);
+    } else {
+      // เพิ่มสินค้าใหม่
+      await pool.request()
+        .input('barcode', sql.NVarChar, barcode)
+        .input('name',    sql.NVarChar, name)
+        .input('catID',   sql.Int, categoryID)
+        .input('cost',    sql.Decimal(18,2), cost)
+        .input('price',   sql.Decimal(18,2), price)
+        .input('qty',     sql.Int, Number(qtyToAdd) || 0)
+        .query(`
+          INSERT INTO Products (Barcode, Name, CategoryID, Cost, Price, StockQty)
+          VALUES (@barcode, @name, @catID, @cost, @price, @qty)
+        `);
+    }
+
+    // บันทึกการนำเข้าสต็อกลง PurchaseItems (ถ้ามีจำนวน > 0)
+    // หมายเหตุ: PurchaseItems ต้องการ PurchaseID → ถ้ายังไม่มี Purchases ให้ข้ามก่อน
+    // (สามารถเพิ่มทีหลังได้)
+
+    res.json({ success: true, message: 'บันทึกข้อมูลสำเร็จ!' });
+  } catch (err) {
+    console.error('Save Product Error:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ──────────────────────────────────────────────────────────────────
+// DELETE /api/products/:barcode  →  ลบสินค้า
+// ──────────────────────────────────────────────────────────────────
 app.delete('/api/products/:barcode', async (req, res) => {
   const { barcode } = req.params;
   try {
     const pool = await sql.connect(dbConfig);
     await pool.request()
       .input('barcode', sql.NVarChar, barcode)
-      .query('DELETE FROM Products WHERE barcode = @barcode');
-    
-    res.json({ success: true, message: 'ลบสินค้าสำเร็จ!' });
+      .query('DELETE FROM Products WHERE Barcode = @barcode');
+    res.json({ success: true, message: 'ລົບສິນຄ້າສຳເລັດ!' });
   } catch (err) {
-    console.error(err);
+    console.error('Delete Error:', err);
     res.status(500).json({ success: false, error: err.message });
   }
 });
 
-// 3. 🛒 API บันทึกการขาย (Checkout) ตัดสต็อกสินค้า + บันทึกประวัติบิลลงฐานข้อมูล
+// ──────────────────────────────────────────────────────────────────
+// POST /api/sales/checkout  →  บันทึกการขาย ตัดสต็อก
+// โครงสร้าง Sales(SaleID, CustomerID, EmployeeID, SaleDate, TotalAmount, CashReceived, Change)
+//           SaleItems(SaleItemID, SaleID, ProductID, Qty, UnitPrice, UnitCost)
+// ──────────────────────────────────────────────────────────────────
 app.post('/api/sales/checkout', async (req, res) => {
-  const { number, cashier, total, cashReceived, change, items } = req.body;
+  const { cashier, total, cashReceived, change, items } = req.body;
   try {
     const pool = await sql.connect(dbConfig);
-    
-    // 3.1 บันทึกหัวข้อหลักของบิลขายลงตาราง Bills
-    const billResult = await pool.request()
-      .input('number', sql.NVarChar, number)
-      .input('cashier', sql.NVarChar, cashier)
-      .input('total', sql.Decimal(18,2), total)
-      .input('cashReceived', sql.Decimal(18,2), cashReceived)
-      .input('change', sql.Decimal(18,2), change)
-      .query(`
-        INSERT INTO Bills (billNumber, cashier, total, cashReceived, [change], date) 
-        OUTPUT INSERTED.id
-        VALUES (@number, @cashier, @total, @cashReceived, @change, GETDATE())
-      `);
-    
-    const billId = billResult.recordset[0].id;
 
-    // 3.2 วนลูปบันทึกรายการสินค้าแต่ละชิ้นในบิล และทำการ ตัดสต็อก
-    for (let item of items) {
-      // บันทึกลงตารางรายการสินค้าของบิล (BillItems)
-      await pool.request()
-        .input('billId', sql.Int, billId)
+    // หา EmployeeID จาก Name หรือ Username
+    const empResult = await pool.request()
+      .input('name', sql.NVarChar, cashier)
+      .query('SELECT EmployeeID FROM Employees WHERE Name = @name OR Username = @name');
+    const employeeID = empResult.recordset[0]?.EmployeeID || 1;
+
+    // บันทึก Sales
+    const saleResult = await pool.request()
+      .input('empID',    sql.Int, employeeID)
+      .input('total',    sql.Decimal(18,2), total)
+      .input('cash',     sql.Decimal(18,2), cashReceived)
+      .input('change',   sql.Decimal(18,2), change)
+      .query(`
+        INSERT INTO Sales (EmployeeID, SaleDate, TotalAmount, CashReceived, [Change])
+        OUTPUT INSERTED.SaleID
+        VALUES (@empID, GETDATE(), @total, @cash, @change)
+      `);
+
+    const saleID = saleResult.recordset[0].SaleID;
+
+    // บันทึก SaleItems + ตัดสต็อก
+    for (const item of items) {
+      // หา ProductID จาก Barcode
+      const prodResult = await pool.request()
         .input('barcode', sql.NVarChar, item.barcode)
-        .input('qty', sql.Int, item.qty)
-        .input('price', sql.Decimal(18,2), item.price)
-        .input('cost', sql.Decimal(18,2), item.cost)
+        .query('SELECT ProductID FROM Products WHERE Barcode = @barcode');
+      const productID = prodResult.recordset[0]?.ProductID;
+      if (!productID) continue;
+
+      await pool.request()
+        .input('saleID',    sql.Int, saleID)
+        .input('productID', sql.Int, productID)
+        .input('qty',       sql.Int, item.qty)
+        .input('unitPrice', sql.Decimal(18,2), item.price)
+        .input('unitCost',  sql.Decimal(18,2), item.cost || 0)
         .query(`
-          INSERT INTO BillItems (billId, barcode, qty, price, cost) 
-          VALUES (@billId, @barcode, @qty, @price, @cost)
+          INSERT INTO SaleItems (SaleID, ProductID, Qty, UnitPrice, UnitCost)
+          VALUES (@saleID, @productID, @qty, @unitPrice, @unitCost)
         `);
 
-      // 📉 ตัดจำนวนสินค้าออกจากสต็อกจริงในคลัง (Products)
+      // ตัดสต็อก
       await pool.request()
-        .input('barcode', sql.NVarChar, item.barcode)
-        .input('qtySold', sql.Int, item.qty)
-        .query('UPDATE Products SET qty = qty - @qtySold WHERE barcode = @barcode');
+        .input('qty',       sql.Int, item.qty)
+        .input('productID', sql.Int, productID)
+        .query('UPDATE Products SET StockQty = StockQty - @qty WHERE ProductID = @productID');
     }
 
-    res.json({ success: true, message: 'บันทึกบิลและตัดสต็อกสำเร็จ!' });
+    res.json({ success: true, message: 'ບັນທຶກການຂາຍສຳເລັດ!' });
   } catch (err) {
-    console.error(err);
+    console.error('Checkout Error:', err);
     res.status(500).json({ success: false, error: err.message });
   }
 });
 
-// 4. 📊 API รวมประวัติการขาย และ ประวัตินำเข้าสินค้าเพื่อนำไปคำนวณในหน้า บัญชี & กำไร (FinancialTab)
+// ──────────────────────────────────────────────────────────────────
+// GET /api/financial/history  →  ประวัติการขาย
+// ──────────────────────────────────────────────────────────────────
 app.get('/api/financial/history', async (req, res) => {
   try {
     const pool = await sql.connect(dbConfig);
-    
-    // 1. ดึงข้อมูลประวัติการขายพร้อมรายละเอียดสินค้า
+
+    // ดึงประวัติการขาย
     const salesResult = await pool.request().query(`
-      SELECT 
-        s.SaleID as number, 
-        s.SaleDate as date, 
-        e.Name as cashier, 
-        s.TotalAmount as total, 
-        s.CashReceived as cashReceived, 
-        s.[Change] as [change], 
-        p.Barcode as barcode, 
-        si.Qty as qty, 
-        si.UnitPrice as price, 
-        si.UnitCost as cost, 
-        p.Name as name
+      SELECT
+        s.SaleID        AS number,
+        s.SaleDate      AS date,
+        e.Name          AS cashier,
+        s.TotalAmount   AS total,
+        s.CashReceived  AS cashReceived,
+        s.[Change]      AS [change],
+        p.Barcode       AS barcode,
+        p.Name          AS name,
+        si.Qty          AS qty,
+        si.UnitPrice    AS price,
+        si.UnitCost     AS cost
       FROM Sales s
-      INNER JOIN SaleItems si ON s.SaleID = si.SaleID
-      INNER JOIN Products p ON si.ProductID = p.ProductID
-      INNER JOIN Employees e ON s.EmployeeID = e.EmployeeID
+      INNER JOIN SaleItems si  ON s.SaleID      = si.SaleID
+      INNER JOIN Products  p   ON si.ProductID  = p.ProductID
+      INNER JOIN Employees e   ON s.EmployeeID  = e.EmployeeID
       ORDER BY s.SaleDate DESC
     `);
 
-    // 🌟 จัดกลุ่มข้อมูลบิลขายแยกเป็นกลุ่มๆ ตามที่ React คาดหวัง
-    const groupedBills = {};
+    // จัดกลุ่มเป็นบิล
+    const grouped = {};
     salesResult.recordset.forEach(row => {
-      if (!groupedBills[row.number]) {
-        groupedBills[row.number] = {
-          number: row.number,
-          date: row.date,
-          cashier: row.cashier,
-          total: row.total,
-          cashReceived: row.cashReceived,
-          change: row.change,
-          items: [] 
+      if (!grouped[row.number]) {
+        grouped[row.number] = {
+          number: row.number, date: row.date, cashier: row.cashier,
+          total: row.total, cashReceived: row.cashReceived, change: row.change,
+          items: []
         };
       }
-      groupedBills[row.number].items.push({
-        barcode: row.barcode,
-        name: row.name,
-        qty: row.qty,
-        price: row.price,
-        cost: row.cost
+      grouped[row.number].items.push({
+        barcode: row.barcode, name: row.name,
+        qty: row.qty, price: row.price, cost: row.cost
       });
     });
 
-    const formattedSalesHistory = Object.values(groupedBills);
+    // ดึงประวัตินำเข้าจาก PurchaseItems
+    // (ถ้ายังไม่มีข้อมูลใน Purchases จะได้ array ว่างซึ่งโอเค)
+    let stockInHistory = [];
+    try {
+      const purchaseResult = await pool.request().query(`
+        SELECT
+          p.Barcode        AS barcode,
+          prod.Name        AS name,
+          pi.Qty           AS qtyAdded,
+          pi.UnitCost      AS costAtTime,
+          pu.PurchaseDate  AS date
+        FROM PurchaseItems pi
+        INNER JOIN Products  prod ON pi.ProductID  = prod.ProductID
+        INNER JOIN Purchases pu   ON pi.PurchaseID = pu.PurchaseID
+        CROSS APPLY (SELECT prod.Barcode) AS p(Barcode)
+        ORDER BY pu.PurchaseDate DESC
+      `);
+      stockInHistory = purchaseResult.recordset;
+    } catch (purchaseErr) {
+      console.warn('PurchaseItems query skipped:', purchaseErr.message);
+    }
 
-    // 2. ดึงข้อมูลประวัตินำเข้าคลังสินค้า (StockInHistory) 
-    const stockInResult = await pool.request().query(`
-      SELECT s.barcode, p.name, s.qtyAdded, s.costAtTime, s.date 
-      FROM StockInHistory s
-      INNER JOIN Products p ON s.barcode = p.Barcode
-      ORDER BY s.date DESC
-    `);
-
-    // 📦 แพ็คข้อมูลทั้ง 2 ชุดส่งกลับไปให้หน้าบ้านพร้อมกัน
     res.json({
-      salesHistory: formattedSalesHistory,
-      stockInHistory: stockInResult.recordset
+      salesHistory: Object.values(grouped),
+      stockInHistory
     });
-
   } catch (err) {
-    console.error("Financial History Error:", err);
+    console.error('Financial History Error:', err);
     res.status(500).json({ error: err.message });
   }
-}); // 🟢 ปิดท่อตรงนี้อย่างถูกต้องเรียบร้อยแล้ว ไม่ว่า app.listen จะอยู่ตรงไหนก็ไม่มีปัญหา
+});
 
-// ✨ API สำหรับดึงข้อมูลประเภทสินค้าทั้งหมดจากฐานข้อมูล
-
-
-// เปิดพอร์ตเซิร์ฟเวอร์
+// ──────────────────────────────────────────────────────────────────
 app.listen(port, () => {
-  console.log(`🚀 เซิร์ฟเวอร์หลังบ้านทำงานที่ http://localhost:${port}`);
+  console.log(`🚀 Server running at http://localhost:${port}`);
 });
