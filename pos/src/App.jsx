@@ -9,6 +9,7 @@ import bgImage from './assets/dogn.jpg';
 function App() {
   const [isLoggedIn, setIsLoggedIn] = useState(false)
   const [username, setUsername] = useState('')
+  const [employeeID, setEmployeeID] = useState(null)
   const [currentTab, setCurrentTab] = useState('pos')
 
   const [productsData, setProductsData] = useState({})
@@ -104,12 +105,14 @@ function App() {
   const handleLoginSuccess = (user) => {
     const nameToShow = user?.Name || user?.Username || 'Cashier';
     setUsername(nameToShow)
+    setEmployeeID(user?.EmployeeID || null)
     setIsLoggedIn(true)
   }
 
   const handleLogout = () => {
     setIsLoggedIn(false)
     setUsername('')
+    setEmployeeID(null)
     setCart([])
     setCashReceived('')
     setShowCheckout(false)
@@ -251,6 +254,7 @@ function App() {
             formatKip={formatKip} 
             displayFormatDate={displayFormatDate}
             onDBRefresh={fetchAllDataFromDB}
+            employeeID={employeeID}
           />
         )}
 

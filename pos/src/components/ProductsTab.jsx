@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 
-function ProductsTab({ productsData = {}, stockData = {}, formatKip, onDBRefresh }) {
+function ProductsTab({ productsData = {}, stockData = {}, formatKip, onDBRefresh, employeeID }) {
 
   const [barcode, setBarcode]       = useState('')
   const [name, setName]             = useState('')
@@ -8,18 +8,19 @@ function ProductsTab({ productsData = {}, stockData = {}, formatKip, onDBRefresh
   const [cost, setCost]             = useState('')
   const [price, setPrice]           = useState('')
   const [qtyToAdd, setQtyToAdd]     = useState('')
+  const [supplierID, setSupplierID] = useState('')
   const [isEditing, setIsEditing]   = useState(false)
   const [filterMode, setFilterMode] = useState('all')
 
   const [categoriesList, setCategoriesList] = useState([])  // [{catID, CatName}]
+  const [suppliersList, setSuppliersList]   = useState([])  // [{SupplierID, CompanyName}]
 
-  // ดึงประเภทสินค้าจาก API
+  // ดึงประเภทสินค้าและผู้ส่งสินค้าจาก API
   useEffect(() => {
     const fetchCategories = async () => {
       try {
         const res  = await fetch('http://localhost:5000/api/category');
         const data = await res.json();
-        // data = [{catID: 1, CatName: "ທົ່ວໄປ"}, ...]
         setCategoriesList(data);
         if (data.length > 0 && !categoryID) {
           setCategoryID(data[0].catID);
@@ -28,7 +29,18 @@ function ProductsTab({ productsData = {}, stockData = {}, formatKip, onDBRefresh
         console.error('โหลดประเภทสินค้าไม่ได้:', err);
       }
     };
+    const fetchSuppliers = async () => {
+      try {
+        const res  = await fetch('http://localhost:5000/api/suppliers');
+        const data = await res.json();
+        setSuppliersList(data);
+        if (data.length > 0) setSupplierID(data[0].SupplierID);
+      } catch (err) {
+        console.error('โหลดผู้ส่งสินค้าไม่ได้:', err);
+      }
+    };
     fetchCategories();
+    fetchSuppliers();
   }, []);
 
   // สินค้าใกล้หมด (qty ≤ 5)
@@ -84,7 +96,9 @@ function ProductsTab({ productsData = {}, stockData = {}, formatKip, onDBRefresh
       categoryID: Number(categoryID),
       cost:       Number(cost),
       price:      Number(price),
-      qtyToAdd:   Number(qtyToAdd) || 0
+      qtyToAdd:   Number(qtyToAdd) || 0,
+      supplierID: Number(supplierID) || null,
+      employeeID: employeeID || null
     };
     try {
       const res = await fetch('http://localhost:5000/api/products/save', {
@@ -124,6 +138,7 @@ function ProductsTab({ productsData = {}, stockData = {}, formatKip, onDBRefresh
   const clearForm = () => {
     setBarcode(''); setName('');
     setCategoryID(categoriesList[0]?.catID ?? '');
+    setSupplierID(suppliersList[0]?.SupplierID ?? '');
     setCost(''); setPrice(''); setQtyToAdd('');
     setIsEditing(false);
   };
@@ -206,6 +221,20 @@ function ProductsTab({ productsData = {}, stockData = {}, formatKip, onDBRefresh
             </label>
             <input type="number" value={qtyToAdd} onChange={(e) => setQtyToAdd(e.target.value)}
               placeholder="0" style={inputStyle()} />
+          </div>
+
+          {/* ผู้ส่งสินค้า (แสดงเฉพาะเมื่อมีการนำเข้าสต็อก) */}
+          <div>
+            <label style={{ display: 'block', fontSize: '13px', marginBottom: '5px' }}>ຜູ້ສະໜອງສິນຄ້າ (Supplier):</label>
+            <select value={supplierID} onChange={(e) => setSupplierID(Number(e.target.value))}
+              style={{ width: '100%', padding: '10px', borderRadius: '6px', border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-h)', height: '40px' }}>
+              {suppliersList.length === 0
+                ? <option value="">ກຳລັງໂຫລດ...</option>
+                : suppliersList.map(s => (
+                    <option key={s.SupplierID} value={s.SupplierID}>{s.CompanyName}</option>
+                  ))
+              }
+            </select>
           </div>
 
           <button type="submit"

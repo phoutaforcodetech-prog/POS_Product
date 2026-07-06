@@ -45,6 +45,18 @@ app.get('/api/category', async (req, res) => {
   }
 });
 
+// GET /api/suppliers  →  ดึงรายชื่อผู้ส่งสินค้าทั้งหมด
+app.get('/api/suppliers', async (req, res) => {
+  try {
+    const pool = await sql.connect(dbConfig);
+    const result = await pool.request().query('SELECT SupplierID, CompanyName FROM Suppliers ORDER BY CompanyName');
+    res.json(result.recordset);
+  } catch (err) {
+    console.error('Suppliers Error:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // ──────────────────────────────────────────────────────────────────
 // GET /api/products  →  ดึงสินค้าทั้งหมด JOIN Category เพื่อเอาชื่อ
 // โครงสร้างจริง: Products(ProductID, Barcode, Name, Cost, Price, StockQty, CategoryID)
@@ -134,7 +146,7 @@ app.post('/api/login', async (req, res) => {
 // วาง route นี้ไว้ก่อน /api/products/:barcode (delete) เสมอ
 // ──────────────────────────────────────────────────────────────────
 app.post('/api/products/save', async (req, res) => {
-  const { barcode, name, categoryID, cost, price, qtyToAdd } = req.body;
+  const { barcode, name, categoryID, cost, price, qtyToAdd, supplierID, employeeID } = req.body;
   try {
     const pool = await sql.connect(dbConfig);
 
@@ -142,6 +154,8 @@ app.post('/api/products/save', async (req, res) => {
     const check = await pool.request()
       .input('barcode', sql.NVarChar, barcode)
       .query('SELECT ProductID, StockQty FROM Products WHERE Barcode = @barcode');
+
+    let productID;
 
     if (check.recordset.length > 0) {
       // อัปเดตสินค้าเดิม
@@ -158,9 +172,10 @@ app.post('/api/products/save', async (req, res) => {
               StockQty = StockQty + @qty
           WHERE Barcode = @barcode
         `);
+      productID = check.recordset[0].ProductID;
     } else {
       // เพิ่มสินค้าใหม่
-      await pool.request()
+      const insertResult = await pool.request()
         .input('barcode', sql.NVarChar, barcode)
         .input('name',    sql.NVarChar, name)
         .input('catID',   sql.Int, categoryID)
@@ -169,13 +184,42 @@ app.post('/api/products/save', async (req, res) => {
         .input('qty',     sql.Int, Number(qtyToAdd) || 0)
         .query(`
           INSERT INTO Products (Barcode, Name, CategoryID, Cost, Price, StockQty)
+          OUTPUT INSERTED.ProductID
           VALUES (@barcode, @name, @catID, @cost, @price, @qty)
         `);
+      productID = insertResult.recordset[0].ProductID;
     }
 
-    // บันทึกการนำเข้าสต็อกลง PurchaseItems (ถ้ามีจำนวน > 0)
-    // หมายเหตุ: PurchaseItems ต้องการ PurchaseID → ถ้ายังไม่มี Purchases ให้ข้ามก่อน
-    // (สามารถเพิ่มทีหลังได้)
+    // ถ้ามีการนำเข้าสต็อก (qtyToAdd > 0) → บันทึกลง Purchases + PurchaseItems
+    const qty = Number(qtyToAdd) || 0;
+    if (qty > 0 && productID) {
+      const supID = Number(supplierID) || 1;
+      const empID = Number(employeeID) || 1;
+      const totalAmount = (Number(cost) || 0) * qty;
+
+      // สร้าง Purchase record (EmployeeID, SupplierID required NOT NULL)
+      const purchaseResult = await pool.request()
+        .input('supplierID',  sql.Int, supID)
+        .input('employeeID',  sql.Int, empID)
+        .input('totalAmount', sql.Decimal(18,2), totalAmount)
+        .query(`
+          INSERT INTO Purchases (SupplierID, EmployeeID, PurchaseDate, TotalAmount)
+          OUTPUT INSERTED.PurchaseID
+          VALUES (@supplierID, @employeeID, GETDATE(), @totalAmount)
+        `);
+      const purchaseID = purchaseResult.recordset[0].PurchaseID;
+
+      // สร้าง PurchaseItems record
+      await pool.request()
+        .input('purchaseID', sql.Int, purchaseID)
+        .input('productID',  sql.Int, productID)
+        .input('qty',        sql.Int, qty)
+        .input('unitCost',   sql.Decimal(18,2), Number(cost) || 0)
+        .query(`
+          INSERT INTO PurchaseItems (PurchaseID, ProductID, Qty, UnitCost)
+          VALUES (@purchaseID, @productID, @qty, @unitCost)
+        `);
+    }
 
     res.json({ success: true, message: 'บันทึกข้อมูลสำเร็จ!' });
   } catch (err) {
@@ -315,15 +359,17 @@ app.get('/api/financial/history', async (req, res) => {
     try {
       const purchaseResult = await pool.request().query(`
         SELECT
-          p.Barcode        AS barcode,
+          pu.PurchaseID    AS purchaseID,
+          prod.Barcode     AS barcode,
           prod.Name        AS name,
           pi.Qty           AS qtyAdded,
           pi.UnitCost      AS costAtTime,
-          pu.PurchaseDate  AS date
+          pu.PurchaseDate  AS date,
+          s.CompanyName    AS supplierName
         FROM PurchaseItems pi
         INNER JOIN Products  prod ON pi.ProductID  = prod.ProductID
         INNER JOIN Purchases pu   ON pi.PurchaseID = pu.PurchaseID
-        CROSS APPLY (SELECT prod.Barcode) AS p(Barcode)
+        LEFT  JOIN Suppliers s    ON pu.SupplierID = s.SupplierID
         ORDER BY pu.PurchaseDate DESC
       `);
       stockInHistory = purchaseResult.recordset;
