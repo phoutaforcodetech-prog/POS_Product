@@ -1,4 +1,5 @@
 // src/components/PosTab.jsx
+
 import { useState, useEffect, useRef } from 'react'
 
 function PosTab({ 
@@ -82,7 +83,7 @@ function PosTab({
       <form onSubmit={handleScanSubmit} style={{ marginBottom: '20px' }}>
         <div style={{ background: 'var(--code-bg)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
           <label style={{ display: 'block', fontSize: '14px', fontWeight: '600', marginBottom: '8px' }}>ສະແກນບາໂຄດສິນຄ້າ</label>
-          <input ref={barcodeInputRef} type="text" className={scanFlash ? 'scan-flash' : ''} value={barcodeInput} onChange={(e) => setBarcodeInput(e.target.value)} placeholder="ຍິງບາໂຄດສິນຄ້າແລ້ວ Enter..." style={{ width: '97.5%', padding: '16px', fontSize: '16px', borderRadius: '8px', border: '2px solid var(--accent)', background: 'var(--bg)', color: 'var(--text-h)' }} />
+          <input ref={barcodeInputRef} type="text" className={scanFlash ? 'scan-flash' : ''} value={barcodeInput} onChange={(e) => setBarcodeInput(e.target.value)} placeholder="ຍິງບາໂຄດສິນຄ້າແລ້ວ Enter..." style={{ width: '100%', padding: '16px', fontSize: '16px', borderRadius: '8px', border: '2px solid var(--accent)', background: 'var(--bg)', color: 'var(--text-h)' }} />
         </div>
       </form>
 
