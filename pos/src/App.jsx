@@ -1,6 +1,6 @@
 // src/App.jsx
 
-import { useState, useRef } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import './App.css'
 import Login from './components/Login'
 import PosTab from './components/PosTab'
@@ -8,23 +8,27 @@ import ProductsTab from './components/ProductsTab'
 import FinancialTab from './components/FinancialTab' 
 import bgImage from './assets/dogn.jpg' 
 
+// 🌐 URL หลักของ API (server.js รันที่พอร์ต 5000)
+const API_BASE = 'http://localhost:5000/api'
+
 function App() {
   const [isLoggedIn, setIsLoggedIn] = useState(false)
-  const [username, setUsername] = useState('')
+  const [currentUser, setCurrentUser] = useState(null) // 👤 ข้อมูลผู้ใช้จริงจากตาราง Employees (มาจาก /api/login)
   const [currentTab, setCurrentTab] = useState('pos')
 
   const [productsData, setProductsData] = useState({})
   const [stockData, setStockData] = useState({})
-  const [salesHistory, setSalesHistory] = useState([])
-  const [stockInHistory, setStockInHistory] = useState([])
 
   const [cart, setCart] = useState([])
   const [cashReceived, setCashReceived] = useState('')
   const [showCheckout, setShowCheckout] = useState(false)
   const [showReceipt, setShowReceipt] = useState(false)
   const [receiptData, setReceiptData] = useState(null)
-  
-  const receiptCounterRef = useRef(1)
+  const [isCheckingOut, setIsCheckingOut] = useState(false)
+  const [checkoutError, setCheckoutError] = useState('')
+
+  // 👤 ชื่อที่จะแสดงบนแถบเมนู / ใช้เป็น cashier ตอน checkout
+  const username = currentUser?.Name || currentUser?.Username || ''
 
   const formatKip = (amount) => {
     const rounded = Math.round(Number(amount) || 0)
@@ -40,14 +44,47 @@ function App() {
     return stockQty <= 5
   }).length
 
+  // 🔄 ดึงสินค้า + สต็อกจริงจาก DB มาเก็บไว้ที่ App (ใช้ร่วมกันทั้ง PosTab และ ProductsTab)
+  const fetchProductsAndStock = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/products`)
+      if (!res.ok) throw new Error('ດຶງຂໍ້ມູນສິນຄ້າບໍ່ສຳເລັດ')
+      const rows = await res.json()
+
+      const nextProducts = {}
+      const nextStock = {}
+      rows.forEach(row => {
+        nextProducts[row.Barcode] = {
+          name: row.Name,
+          category: row.category || 'ທົ່ວໄປ',
+          categoryID: row.CategoryID,
+          cost: Number(row.Cost) || 0,
+          price: Number(row.Price) || 0,
+        }
+        nextStock[row.Barcode] = { qty: Number(row.StockQty) || 0, lastUpdated: '-' }
+      })
+
+      setProductsData(nextProducts)
+      setStockData(nextStock)
+    } catch (err) {
+      console.error('Fetch products error:', err)
+    }
+  }, [])
+
+  // 🚀 โหลดสินค้า/สต็อกจริงตั้งแต่เปิดแอป (แทนของจำลองเดิม useState({}))
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- ดึงข้อมูลจาก API ภายนอก, ไม่ใช่ derived state
+    if (isLoggedIn) fetchProductsAndStock()
+  }, [isLoggedIn, fetchProductsAndStock])
+
   const handleLoginSuccess = (user) => {
-    setUsername(user)
+    setCurrentUser(user) // ✅ user คือ record จริงจากตาราง Employees (มี EmployeeID, Username, Name, ...)
     setIsLoggedIn(true)
   }
 
   const handleLogout = () => {
     setIsLoggedIn(false)
-    setUsername('')
+    setCurrentUser(null)
     setCart([])
     setCashReceived('')
     setShowCheckout(false)
@@ -69,30 +106,59 @@ function App() {
     setShowCheckout(false)
   }
 
-  const handleConfirmPayment = () => {
-    const receiptNumber = String(receiptCounterRef.current).padStart(4, '0')
-    receiptCounterRef.current += 1
+  const handleConfirmPayment = async () => {
+    setIsCheckingOut(true)
+    setCheckoutError('')
 
     const cartWithCost = cart.map(item => ({
-      ...item,
+      barcode: item.barcode,
+      name: item.name,
+      qty: item.qty,
+      price: item.price,
       cost: productsData[item.barcode]?.cost || 0
     }))
 
-    const newBill = {
-      number: receiptNumber,
-      date: new Date(),
-      cashier: username,
-      items: cartWithCost,
-      total: totalPrice,
-      cashReceived: Number(cashReceived),
-      change: changeMoney
+    try {
+      const res = await fetch(`${API_BASE}/sales/checkout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          cashier: username,
+          total: totalPrice,
+          cashReceived: Number(cashReceived),
+          change: changeMoney,
+          items: cartWithCost,
+        })
+      })
+
+      const data = await res.json()
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || data.message || 'ບັນທຶກການຂາຍບໍ່ສຳເລັດ')
+      }
+
+      // 🧾 ໃບບິນ: ใช้ saleID จริงจาก DB (ไม่ใช้ตัวนับปลอมในเครื่องแล้ว)
+      const newBill = {
+        number: String(data.saleID ?? '-').padStart(4, '0'),
+        date: new Date(),
+        cashier: username,
+        items: cartWithCost,
+        total: totalPrice,
+        cashReceived: Number(cashReceived),
+        change: changeMoney
+      }
+
+      setReceiptData(newBill)
+      setShowCheckout(false)
+      setShowReceipt(true)
+
+      // 🔄 ดึงสต็อกล่าสุดจาก DB มาแสดง (เพราะ checkout ตัดสต็อกจริงในฝั่ง server แล้ว)
+      fetchProductsAndStock()
+    } catch (err) {
+      console.error('Checkout error:', err)
+      setCheckoutError(err.message)
+    } finally {
+      setIsCheckingOut(false)
     }
-
-    setReceiptData(newBill)
-    setSalesHistory(prev => [newBill, ...prev])
-
-    setShowCheckout(false)
-    setShowReceipt(true)
   }
 
   const handleCloseReceipt = () => {
@@ -199,16 +265,14 @@ function App() {
           <ProductsTab 
             productsData={productsData} setProductsData={setProductsData} 
             stockData={stockData} setStockData={setStockData} 
-            stockInHistory={stockInHistory} setStockInHistory={setStockInHistory}
             formatKip={formatKip} 
             displayFormatDate={displayFormatDate}
+            currentUser={currentUser}
           />
         )}
 
         {currentTab === 'financial' && (
           <FinancialTab 
-            salesHistory={salesHistory} 
-            stockInHistory={stockInHistory} 
             formatKip={formatKip} 
           />
         )}
@@ -235,9 +299,20 @@ function App() {
             ) : cashReceived !== '' ? (
               <div style={{ margin: '20px 0', padding: '12px', background: 'rgba(239, 68, 68, 0.1)', borderRadius: '8px', color: '#ef4444' }}>⚠️ ຈຳນວນເງິນບໍ່ພໍ!</div>
             ) : null}
+            {checkoutError && (
+              <div style={{ margin: '15px 0', padding: '12px', background: 'rgba(239, 68, 68, 0.15)', border: '1px solid #ef4444', borderRadius: '8px', color: '#f87171', fontSize: '13px' }}>
+                ⚠️ {checkoutError}
+              </div>
+            )}
             <div style={{ display: 'flex', gap: '12px', marginTop: '30px' }}>
-              <button onClick={handleConfirmPayment} disabled={Number(cashReceived) < totalPrice || cashReceived === ''} style={{ flex: 1, padding: '14px', backgroundColor: Number(cashReceived) >= totalPrice && cashReceived !== '' ? 'var(--accent)' : '#94a3b8', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: '600' }}>✔️ ບັ້ນທຶກ ແລະ ປິດບิน</button>
-              <button onClick={() => { setShowCheckout(false); setCashReceived(''); }} style={{ flex: 1, padding: '14px', backgroundColor: 'transparent', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: '8px', cursor: 'pointer' }}>ຍົກເລີກ</button>
+              <button 
+                onClick={handleConfirmPayment} 
+                disabled={Number(cashReceived) < totalPrice || cashReceived === '' || isCheckingOut} 
+                style={{ flex: 1, padding: '14px', backgroundColor: Number(cashReceived) >= totalPrice && cashReceived !== '' ? 'var(--accent)' : '#94a3b8', color: 'white', border: 'none', borderRadius: '8px', cursor: isCheckingOut ? 'not-allowed' : 'pointer', fontWeight: '600', opacity: isCheckingOut ? 0.7 : 1 }}
+              >
+                {isCheckingOut ? '⏳ ກຳລັງບັນທຶກ...' : '✔️ ບັນທຶກ ແລະ ປິດບິນ'}
+              </button>
+              <button onClick={() => { setShowCheckout(false); setCashReceived(''); setCheckoutError('') }} disabled={isCheckingOut} style={{ flex: 1, padding: '14px', backgroundColor: 'transparent', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: '8px', cursor: isCheckingOut ? 'not-allowed' : 'pointer' }}>ຍົກເລີກ</button>
             </div>
           </div>
         </div>

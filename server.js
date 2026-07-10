@@ -302,7 +302,7 @@ app.post('/api/sales/checkout', async (req, res) => {
         .query('UPDATE Products SET StockQty = StockQty - @qty WHERE ProductID = @productID');
     }
 
-    res.json({ success: true, message: 'ບັນທຶກການຂາຍສຳເລັດ!' });
+    res.json({ success: true, message: 'ບັນທຶກການຂາຍສຳເລັດ!', saleID });
   } catch (err) {
     console.error('Checkout Error:', err);
     res.status(500).json({ success: false, error: err.message });

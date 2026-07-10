@@ -1,6 +1,54 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useEffect, useCallback } from 'react'
 
-function FinancialTab({ salesHistory = [], stockInHistory = [], formatKip }) {
+// 🌐 URL หลักของ API (server.js รันที่พอร์ต 5000)
+const API_BASE = 'http://localhost:5000/api'
+
+// 📅 ชื่อเดือนภาษาลาวแบบย่อ (ค่าคงที่ ไม่เปลี่ยนแปลง เลยย้ายออกมานอก component เพื่อไม่ให้ useMemo คำนวณใหม่ทุก render)
+const MONTH_SHORT_LAO = ["ມ.ກ", "ກ.ພ", "ມ.ນ", "ມ.ສ", "ພ.ພ", "ມິ.ຖ", "ກ.ລ", "ສ.ຫ", "ກ.ຍ", "ຕ.ລ", "ພ.ຈ", "ທ.ວ"]
+
+function FinancialTab({ formatKip }) {
+  // 📡 ดึงประวัติการขาย + ประวัตินำเข้าสต็อกจริงจาก /api/financial/history
+  // (แทนที่การรับ salesHistory / stockInHistory เป็น props ที่เคยเป็นข้อมูลจำลอง)
+  const [salesHistory, setSalesHistory] = useState([])
+  const [stockInHistory, setStockInHistory] = useState([])
+  const [isLoadingFinancial, setIsLoadingFinancial] = useState(true)
+  const [financialLoadError, setFinancialLoadError] = useState('')
+
+  // 🕒 แก้บั๊ก timezone: SQL Server GETDATE() คืน "เวลาท้องถิ่น" ของเครื่อง (เช่น 09:24 ตามเวลาลาว)
+  // แต่ driver mssql จะมองเลขเวลานั้นเป็น UTC ตอนแปลงเป็น JS Date พอ browser (UTC+7)
+  // นำมาแสดงผลด้วย getHours()/toLocaleString() ปกติ จะบวกซ้ำอีก 7 ชม. (09:24 → 16:24)
+  // ฟังก์ชันนี้ "แกะ" ค่าที่ mssql มองผิดเป็น UTC กลับมาเป็นเวลาท้องถิ่นที่ถูกต้อง
+  const fixServerDate = (val) => {
+    const d = new Date(val)
+    if (Number.isNaN(d.getTime())) return d
+    return new Date(
+      d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(),
+      d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), d.getUTCMilliseconds()
+    )
+  }
+
+  const fetchFinancialHistory = useCallback(async () => {
+    setIsLoadingFinancial(true)
+    try {
+      const res = await fetch(`${API_BASE}/financial/history`)
+      if (!res.ok) throw new Error('ດຶງຂໍ້ມູນການເງິນບໍ່ສຳເລັດ')
+      const data = await res.json()
+      setSalesHistory((data.salesHistory || []).map(bill => ({ ...bill, date: fixServerDate(bill.date) })))
+      setStockInHistory((data.stockInHistory || []).map(log => ({ ...log, date: fixServerDate(log.date) })))
+      setFinancialLoadError('')
+    } catch (err) {
+      console.error('Fetch financial history error:', err)
+      setFinancialLoadError('ບໍ່ສາມາດເຊື່ອມຕໍ່ API ດຶງຂໍ້ມູນການເງິນໄດ້! ກະລຸນາກວດເບິ່ງວ່າໄດ້ເປີດ server.js ໄວ້ຫຼືບໍ່')
+    } finally {
+      setIsLoadingFinancial(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- ดึงข้อมูลจาก API ภายนอก, ไม่ใช่ derived state
+    fetchFinancialHistory()
+  }, [fetchFinancialHistory])
+
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split('T')[0])
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth())
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear())
@@ -18,7 +66,7 @@ function FinancialTab({ salesHistory = [], stockInHistory = [], formatKip }) {
   const totalDebt = 0
 
   const monthNamesLao = ["ມັງກອນ", "ກຸມພາ", "ມີນາ", "ເມສາ", "ພຶດສະພາ", "ມິຖຸນາ", "ກໍລະກົດ", "ສິງຫາ", "ກັນຍາ", "ຕຸລາ", "ພະຈິກ", "ທັນວາ"]
-  const monthShortLao = ["ມ.ກ", "ກ.ພ", "ມ.ນ", "ມ.ສ", "ພ.ພ", "ມິ.ຖ", "ກ.ລ", "ສ.ຫ", "ກ.ຍ", "ຕ.ລ", "ພ.ຈ", "ທ.ວ"]
+
 
   const financialData = useMemo(() => {
     const targetDate = new Date(selectedDate)
@@ -80,7 +128,7 @@ function FinancialTab({ salesHistory = [], stockInHistory = [], formatKip }) {
       })
       return hours.map(x => ({ label: x.label, profit: x.revenue - x.cogs, cost: x.stockCost }))
     } else if (chartMode === 'month') {
-      const months = Array.from({ length: 12 }, (_, i) => ({ label: monthShortLao[i], revenue: 0, cogs: 0, stockCost: 0 }))
+      const months = Array.from({ length: 12 }, (_, i) => ({ label: MONTH_SHORT_LAO[i], revenue: 0, cogs: 0, stockCost: 0 }))
       salesHistory.forEach(bill => {
         const d = new Date(bill.date)
         if (d.getFullYear() === selectedYear) {
@@ -117,7 +165,7 @@ function FinancialTab({ salesHistory = [], stockInHistory = [], formatKip }) {
         { label: 'ກຳໄລ', value: revenue - cogs, color: '#10b981' },
       ]
     }
-  }, [salesHistory, stockInHistory, chartMode, selectedYear, selectedMonth, selectedDate])
+  }, [salesHistory, stockInHistory, chartMode, selectedYear, selectedDate])
 
   const salesWithReceiptNo = useMemo(() => {
     const sortedOldToNew = [...salesHistory].sort((a, b) => new Date(a.date) - new Date(b.date))
@@ -237,8 +285,22 @@ function FinancialTab({ salesHistory = [], stockInHistory = [], formatKip }) {
     }
   }
 
+  if (isLoadingFinancial) {
+    return (
+      <div style={sectionStyle}>
+        <p style={{ textAlign: 'center', padding: '40px', opacity: 0.7 }}>⏳ ກຳລັງດຶງຂໍ້ມູນການເງິນ...</p>
+      </div>
+    )
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+
+      {financialLoadError && (
+        <div style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1px solid #ef4444', padding: '12px 16px', borderRadius: '8px', color: '#f87171', fontSize: '14px' }}>
+          ⚠️ {financialLoadError}
+        </div>
+      )}
 
       {/* 🔲 กล่องบนสุด: รายงานเงินประจำวัน */}
       <div style={sectionStyle}>

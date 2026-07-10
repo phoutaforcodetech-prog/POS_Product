@@ -126,7 +126,7 @@ function PosTab({
           )}
         </div>
         <div style={{ flex: 1.2, background: 'var(--code-bg)', padding: '24px', borderRadius: '12px', border: '1px solid var(--border)', height: 'fit-content' }}>
-          <h3>💰 ສະຫຼຸบຍອດເງິນ</h3>
+          <h3>💰 ສະຫຼຸບຍອດເງິນ</h3>
           <div style={{ padding: '20px', background: 'var(--bg)', borderRadius: '10px', textAlign: 'center', marginBottom: '15px' }}>
             <h1 className={totalPulse ? 'total-pulse' : ''} style={{ fontSize: '36px', color: 'var(--accent)', margin: 0 }}>{formatKip(totalPrice)}</h1>
           </div>

@@ -1,25 +1,31 @@
 // src/components/ProductsTab.jsx
 
-import { useState } from 'react'
+import { useState, useEffect, useCallback } from 'react'
+
+// 🌐 URL หลักของ API (server.js รันที่พอร์ต 5000)
+const API_BASE = 'http://localhost:5000/api'
 
 function ProductsTab({ 
   productsData = {}, 
   setProductsData, 
   stockData = {}, 
   setStockData, 
-  //stockInHistory = [], 
-  setStockInHistory, 
+  //stockInHistory = [],  
   formatKip,
   //displayFormatDate
+  currentUser = null, // 👤 ผู้ใช้ที่ login อยู่ (ใช้เป็น employeeID ตอนนำเข้าสต็อก)
 }) {
   
   // --- States สำหรับระบบจัดการสินค้า ---
   const [barcode, setBarcode] = useState('')
   const [name, setName] = useState('')
-  const [category, setCategory] = useState('ທົ່ວໄປ') 
+  const [categoryID, setCategoryID] = useState('') 
   const [cost, setCost] = useState('')
   const [price, setPrice] = useState('')
   const [qtyToAdd, setQtyToAdd] = useState('')
+  const [supplierID, setSupplierID] = useState('')
+  const [isSaving, setIsSaving] = useState(false)
+  const [loadError, setLoadError] = useState('')
   
   // 🔄 State ตรวจสอบว่ากำลังอยู่ในโหมด "แก้ไขสินค้าเดิม" หรือไม่
   const [isEditing, setIsEditing] = useState(false)
@@ -27,8 +33,74 @@ function ProductsTab({
   // 🔍 State สำหรับตัวกรอง: 'all' = ดูทั้งหมด, 'low_stock' = ดูเฉพาะใกล้หมด
   const [filterMode, setFilterMode] = useState('all')
 
-  // 📝 รายการประเภทสินค้าที่มีในร้าน
-  const categoriesList = ['ທົ່ວໄປ', 'ເຄື່ອງດື່ມ', 'ຂະໜົມ/ຂອງກິນຫຼິ້ນ', 'ອາຫານສຳເລັດຮູບ', 'ເຄື່ອງໃຊ້ທົ່ວໄປ', 'ເຄື່ອງສຳອາງ']
+  // 📝 รายการประเภทสินค้า + ผู้ส่งสินค้า ดึงจริงจาก API (แทนของจำลองเดิม)
+  const [categoriesList, setCategoriesList] = useState([])
+  const [suppliersList, setSuppliersList] = useState([])
+
+  // 🔄 ดึงรายการสินค้าทั้งหมดจาก API แล้วแปลงเป็นโครงสร้าง key = barcode
+  // เหมือนที่ ProductsTab/PosTab ใช้งานอยู่เดิม
+  const fetchProducts = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/products`)
+      if (!res.ok) throw new Error('ດຶງຂໍ້ມູນສິນຄ້າບໍ່ສຳເລັດ')
+      const rows = await res.json()
+
+      const nextProducts = {}
+      const nextStock = {}
+      rows.forEach(row => {
+        nextProducts[row.Barcode] = {
+          name: row.Name,
+          category: row.category || 'ທົ່ວໄປ',
+          categoryID: row.CategoryID,
+          cost: Number(row.Cost) || 0,
+          price: Number(row.Price) || 0,
+        }
+        nextStock[row.Barcode] = {
+          qty: Number(row.StockQty) || 0,
+          lastUpdated: nextStock[row.Barcode]?.lastUpdated || '-',
+        }
+      })
+
+      setProductsData(nextProducts)
+      setStockData(nextStock)
+      setLoadError('')
+    } catch (err) {
+      console.error('Fetch products error:', err)
+      setLoadError('ບໍ່ສາມາດເຊື່ອມຕໍ່ API ດຶງຂໍ້ມູນສິນຄ້າໄດ້! ກະລຸນາກວດເບິ່ງວ່າໄດ້ເປີດ server.js ໄວ້ຫຼືບໍ່')
+    }
+  }, [setProductsData, setStockData])
+
+  // 🔄 ดึงหมวดหมู่สินค้า
+  const fetchCategories = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/category`)
+      if (!res.ok) throw new Error('ດຶງໝວດໝູ່ບໍ່ສຳເລັດ')
+      const rows = await res.json()
+      setCategoriesList(rows) // [{ catID, CatName }, ...]
+    } catch (err) {
+      console.error('Fetch categories error:', err)
+    }
+  }, [])
+
+  // 🔄 ดึงรายชื่อผู้ส่งสินค้า
+  const fetchSuppliers = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/suppliers`)
+      if (!res.ok) throw new Error('ດຶງຜູ້ສົ່ງບໍ່ສຳເລັດ')
+      const rows = await res.json()
+      setSuppliersList(rows) // [{ SupplierID, CompanyName }, ...]
+    } catch (err) {
+      console.error('Fetch suppliers error:', err)
+    }
+  }, [])
+
+  // 🚀 โหลดข้อมูลจริงตอนเปิดหน้าครั้งแรก (แทนของจำลอง)
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- ดึงข้อมูลจาก API ภายนอก, ไม่ใช่ derived state
+    fetchProducts()
+    fetchCategories()
+    fetchSuppliers()
+  }, [fetchProducts, fetchCategories, fetchSuppliers])
 
   // 🚨 ค้นหาและนับจำนวนสินค้าที่ใกล้หมด (qty <= 5) เพื่อนำไปทำระบบแจ้งเตือน
   const lowStockItems = Object.keys(productsData).filter(key => {
@@ -36,8 +108,8 @@ function ProductsTab({
     return stockQty <= 5
   })
 
-  // 📝 ฟังก์ชันเพิ่มหรืออัปเดตข้อมูลสินค้าและนำเข้าสต็อก
-  const handleSaveProduct = (e) => {
+  // 📝 ฟังก์ชันเพิ่มหรืออัปเดตข้อมูลสินค้าและนำเข้าสต็อก → บันทึกจริงผ่าน POST /api/products/save
+  const handleSaveProduct = async (e) => {
     e.preventDefault()
     if (!barcode.trim() || !name.trim() || !cost || !price) {
       alert('ກະລຸນາປ້ອນຂໍ້ມູນໃຫ້ຄົບ!')
@@ -45,43 +117,39 @@ function ProductsTab({
     }
 
     const inputQty = Number(qtyToAdd) || 0
-    const now = new Date()
-    const dateString = now.toISOString().split('T')[0]
+    setIsSaving(true)
 
-    setProductsData(prev => ({
-      ...prev,
-      [barcode.trim()]: {
-        name: name.trim(),
-        category: category, 
-        cost: Number(cost),
-        price: Number(price)
+    try {
+      const res = await fetch(`${API_BASE}/products/save`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          barcode: barcode.trim(),
+          name: name.trim(),
+          categoryID: categoryID ? Number(categoryID) : null,
+          cost: Number(cost),
+          price: Number(price),
+          qtyToAdd: inputQty,
+          supplierID: supplierID ? Number(supplierID) : undefined,
+          employeeID: currentUser?.EmployeeID || currentUser?.employeeID || undefined,
+        })
+      })
+      const data = await res.json()
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || data.message || 'ບັນທຶກຂໍ້ມູນບໍ່ສຳເລັດ')
       }
-    }))
 
-    setStockData(prev => {
-      const currentStock = prev[barcode.trim()] ? prev[barcode.trim()].qty : 0
-      return {
-        ...prev,
-        [barcode.trim()]: {
-          qty: currentStock + inputQty, 
-          lastUpdated: dateString
-        }
-      }
-    })
+      // 🔄 ดึงข้อมูลสินค้า/สต็อกล่าสุดจาก DB มาแสดงใหม่ (ของจริง ไม่ใช่ของจำลอง)
+      await fetchProducts()
 
-    if (inputQty > 0) {
-      const newLog = {
-        barcode: barcode.trim(),
-        name: name.trim(),
-        qtyAdded: inputQty,
-        costAtTime: Number(cost),
-        date: now
-      }
-      setStockInHistory(prev => [newLog, ...prev])
+      clearForm()
+      alert(isEditing ? 'ອັບເດດຂໍ້ມູນສິນຄ້າ!' : 'ບັນທຶກຂໍ້ມູນສິນຄ້າ!')
+    } catch (err) {
+      console.error('Save product error:', err)
+      alert(`❌ ${err.message}`)
+    } finally {
+      setIsSaving(false)
     }
-
-    clearForm()
-    alert(isEditing ? 'ອັບເດດຂໍ້ມູນສິນຄ້າ!' : '<b>ບັນທຶກຂໍ້ມູນສິນຄ້າ!')
   }
 
   const handleBarcodeChange = (val) => {
@@ -89,7 +157,7 @@ function ProductsTab({
     if (productsData[val.trim()]) {
       const existProd = productsData[val.trim()]
       setName(existProd.name)
-      setCategory(existProd.category || 'ທົ່ວໄປ') 
+      setCategoryID(existProd.categoryID ?? '') 
       setCost(existProd.cost)
       setPrice(existProd.price)
       setIsEditing(true)
@@ -102,15 +170,23 @@ function ProductsTab({
     const prod = productsData[key]
     setBarcode(key)
     setName(prod.name)
-    setCategory(prod.category || 'ທົ່ວໄປ') 
+    setCategoryID(prod.categoryID ?? '') 
     setCost(prod.cost)
     setPrice(prod.price)
     setQtyToAdd('0')
     setIsEditing(true)
   }
 
-  const handleDeleteProduct = (key) => {
-    if (window.confirm(`⚠️ ເຈົ້າຕ້ອງການລົບສິນຄ້າ "${productsData[key]?.name}" ອອກຈາກລະບົບແທ້ບໍ່?`)) {
+  const handleDeleteProduct = async (key) => {
+    if (!window.confirm(`⚠️ ເຈົ້າຕ້ອງການລົບສິນຄ້າ "${productsData[key]?.name}" ອອກຈາກລະບົບແທ້ບໍ່?`)) return
+
+    try {
+      const res = await fetch(`${API_BASE}/products/${encodeURIComponent(key)}`, { method: 'DELETE' })
+      const data = await res.json()
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || data.message || 'ລົບສິນຄ້າບໍ່ສຳເລັດ')
+      }
+
       setProductsData(prev => {
         const updated = { ...prev }
         delete updated[key]
@@ -122,16 +198,20 @@ function ProductsTab({
         return updated
       })
       if (barcode === key) clearForm()
+    } catch (err) {
+      console.error('Delete product error:', err)
+      alert(`❌ ${err.message}`)
     }
   }
 
   const clearForm = () => {
     setBarcode('')
     setName('')
-    setCategory('ທົ່ວໄປ')
+    setCategoryID('')
     setCost('')
     setPrice('')
     setQtyToAdd('')
+    setSupplierID('')
     setIsEditing(false)
   }
 
@@ -195,15 +275,31 @@ function ProductsTab({
             <div>
               <label style={{ display: 'block', fontSize: '13px', marginBottom: '5px' }}>ປະເພດສິນຄ້າ :</label>
               <select 
-                value={category} 
-                onChange={(e) => setCategory(e.target.value)}
+                value={categoryID} 
+                onChange={(e) => setCategoryID(e.target.value)}
+                required
                 style={{ width: '100%', padding: '10px', borderRadius: '6px', border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-h)', height: '40px' }}
               >
+                <option value="">-- ເລືອກປະເພດ --</option>
                 {categoriesList.map(cat => (
-                  <option key={cat} value={cat}>{cat}</option>
+                  <option key={cat.catID} value={cat.catID}>{cat.CatName}</option>
                 ))}
               </select>
             </div>
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: '13px', marginBottom: '5px' }}>ຜູ້ສົ່ງສິນຄ້າ (ຖ້ານຳເຂົ້າສະຕັອກ) :</label>
+            <select 
+              value={supplierID} 
+              onChange={(e) => setSupplierID(e.target.value)}
+              style={{ width: '100%', padding: '10px', borderRadius: '6px', border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text-h)', height: '40px' }}
+            >
+              <option value="">-- ບໍ່ລະບຸ --</option>
+              {suppliersList.map(sup => (
+                <option key={sup.SupplierID} value={sup.SupplierID}>{sup.CompanyName}</option>
+              ))}
+            </select>
           </div>
 
           <div>
@@ -257,6 +353,7 @@ function ProductsTab({
 
           <button 
             type="submit" 
+            disabled={isSaving}
             style={{ 
               padding: '12px', 
               borderRadius: '6px', 
@@ -264,18 +361,26 @@ function ProductsTab({
               background: isEditing ? '#eab308' : 'var(--accent)', 
               color: 'white', 
               fontWeight: '600', 
-              cursor: 'pointer',
+              cursor: isSaving ? 'not-allowed' : 'pointer',
+              opacity: isSaving ? 0.7 : 1,
               marginTop: '10px',
               fontSize: '15px'
             }}
           >
-            {isEditing ? '🆙 ອັບເດດຂໍ້ມູນສิນຄ້າ' : '💾 ບັນທຶກຂໍ້ມູນ & ນຳເຂົ້າ'}
+            {isSaving ? '⏳ ກຳລັງບັນທຶກ...' : (isEditing ? '🆙 ອັບເດດຂໍ້ມູນສິນຄ້າ' : '💾 ບັນທຶກຂໍ້ມູນ & ນຳເຂົ້າ')}
           </button>
         </form>
       </div>
 
       {/* ---------------- ฝั่งขวา: ตารางสรุปคลังสินค้าอัปเดตสดๆ ---------------- */}
       <div style={containerStyle}>
+
+        {/* 🚨 แจ้งเตือนกรณีเชื่อมต่อ API ไม่สำเร็จ */}
+        {loadError && (
+          <div style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1px solid #ef4444', padding: '12px 16px', borderRadius: '8px', marginBottom: '15px', color: '#f87171', fontSize: '13px' }}>
+            ⚠️ {loadError}
+          </div>
+        )}
         
         {/* 🚨 แถบแจ้งเตือนสินค้าใกล้หมด (Alert Banner) */}
         {lowStockItems.length > 0 && (
